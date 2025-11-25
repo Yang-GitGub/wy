@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>To 小王艳</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background: #0a0508;
+            overflow: hidden;
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        canvas {
+            display: block;
+            position: absolute;
+            top: 0;
+            left: 0;
+        }
+        .birthday-text {
+            position: relative;
+            color: #fff;
+            font-family: "Arial", "Microsoft YaHei", sans-serif;
+            text-align: center;
+            z-index: 10;
+            pointer-events: none;
+        }
+        .main-title {
+            font-size: clamp(1.8rem, 5vw, 3rem);
+            margin: 0 0 10px 0;
+            text-shadow: 0 0 10px rgba(255, 60, 60, 0.8);
+        }
+        .sub-title {
+            font-size: clamp(1rem, 3vw, 1.5rem);
+            margin: 0;
+            opacity: 0.9;
+        }
+    </style>
+</head>
+<body>
+    <div class="birthday-text">
+        <h1 class="main-title">Happy Birthday！</h1>
+        <p class="sub-title">天天开心</p>
+    </div>
+    <canvas id="heartCanvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById('heartCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // 响应式画布
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        resizeCanvas();
+        window.addEventListener('resize', resizeCanvas);
+
+        // 红色系粒子颜色
+        const colors = [
+            'rgba(255, 90, 90, alpha)',
+            'rgba(255, 60, 60, alpha)',
+            'rgba(255, 40, 40, alpha)',
+            'rgba(200, 20, 20, alpha)',
+            'rgba(180, 10, 50, alpha)'
+        ];
+
+        // 粒子类
+        class Particle {
+            constructor() {
+                this.reset();
+            }
+
+            reset() {
+                // 初始位置在顶部外
+                this.x = Math.random() * canvas.width;
+                this.y = -Math.random() * 300 - 100;
+                // 减小粒子大小，增加数量使爱心更饱满
+                this.size = Math.random() * 2.5 + 1; // 1-3.5px
+                this.targetT = Math.random() * Math.PI * 2;
+                // 缩小爱心尺寸（原尺寸的70%）
+                this.scale = Math.min(canvas.width, canvas.height) / 30; 
+                this.fallSpeed = Math.random() * 2 + 1.5;
+                this.gravity = 0.07;
+                this.state = 'fall'; // fall→form→hold→reset
+                this.color = colors[Math.floor(Math.random() * colors.length)];
+                this.alpha = 1;
+                this.trail = [];
+                this.trailLength = Math.floor(Math.random() * 4) + 2;
+                this.holdTime = 0;
+                this.holdDuration = 90; // 延长停留时间
+            }
+
+            // 心形曲线（缩小版）
+            heartCurve(t) {
+                const x = 16 * Math.pow(Math.sin(t), 3) * this.scale;
+                const y = -(13 * Math.cos(t) - 5 * Math.cos(2*t) - 2 * Math.cos(3*t) - Math.cos(4*t)) * this.scale;
+                return {
+                    x: x + canvas.width / 2,
+                    y: y + canvas.height / 2 - 30 // 位置上移，避开文字
+                };
+            }
+
+            update() {
+                // 轨迹更新
+                this.trail.push({x: this.x, y: this.y, alpha: this.alpha});
+                if (this.trail.length > this.trailLength) {
+                    this.trail.shift();
+                }
+
+                switch(this.state) {
+                    case 'fall':
+                        this.fallSpeed += this.gravity;
+                        this.y += this.fallSpeed;
+                        this.x += (Math.random() - 0.5) * 1.5;
+                        
+                        // 调整下落触发点，适配小爱心
+                        if (this.y > canvas.height * 0.55) {
+                            this.state = 'form';
+                        }
+                        break;
+
+                    case 'form':
+                        const target = this.heartCurve(this.targetT);
+                        const dx = target.x - this.x;
+                        const dy = target.y - this.y;
+                        this.x += dx * 0.12; // 加快汇聚速度
+                        this.y += dy * 0.12;
+
+                        if (Math.abs(dx) < 0.8 && Math.abs(dy) < 0.8) {
+                            this.state = 'hold';
+                        }
+                        break;
+
+                    case 'hold':
+                        this.holdTime++;
+                        // 轻微抖动，增加活力
+                        this.x += (Math.random() - 0.5) * 0.5;
+                        this.y += (Math.random() - 0.5) * 0.5;
+                        
+                        if (this.holdTime > this.holdDuration) {
+                            this.state = 'reset';
+                        }
+                        break;
+
+                    case 'reset':
+                        this.reset();
+                        break;
+                }
+            }
+
+            draw() {
+                // 绘制轨迹
+                this.trail.forEach((point, index) => {
+                    const trailAlpha = point.alpha * (index / this.trailLength);
+                    ctx.beginPath();
+                    ctx.arc(point.x, point.y, this.size * 0.5 * (index / this.trailLength + 0.5), 0, Math.PI * 2);
+                    ctx.fillStyle = this.color.replace('alpha', trailAlpha * 0.4);
+                    ctx.fill();
+                });
+
+                // 粒子外光晕
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.size * 1.6, 0, Math.PI * 2);
+                ctx.fillStyle = this.color.replace('alpha', this.alpha * 0.25);
+                ctx.fill();
+
+                // 粒子核心
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                ctx.fillStyle = this.color.replace('alpha', this.alpha);
+                ctx.fill();
+            }
+        }
+
+        // 大幅增加粒子数量（填满爱心）
+        const particles = [];
+        const particleCount = 600; // 600个粒子确保爱心饱满
+        for (let i = 0; i < particleCount; i++) {
+            particles.push(new Particle());
+        }
+
+        // 动画循环
+        function animate() {
+            ctx.fillStyle = 'rgba(10, 5, 8, 0.18)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            particles.forEach(particle => {
+                particle.update();
+                particle.draw();
+            });
+            
+            requestAnimationFrame(animate);
+        }
+
+        // 启动动画
+        animate();
+
+        // 文字闪烁效果
+        setInterval(() => {
+            document.querySelector('.main-title').style.opacity = Math.random() * 0.2 + 0.8;
+        }, 1500);
+    </script>
+</body>
+</html>
